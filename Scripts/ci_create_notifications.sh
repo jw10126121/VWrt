@@ -8,7 +8,6 @@ set -euo pipefail
 : "${GITHUB_ENV:?GITHUB_ENV is required}"
 : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
 
-release_tag="${OUTPUT_NAME_PREFIX:-${START_TIME:?START_TIME is required}_${DEVICE_SUBTARGET:?DEVICE_SUBTARGET is required}}"
 artifact_url="https://github.com/${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}/actions/runs/${GITHUB_RUN_ID:?GITHUB_RUN_ID is required}"
 
 get_notify_body() {
@@ -24,7 +23,11 @@ get_notify_body() {
         return 0
     fi
 
-    printf '%s\n' "${system_content:-}"
+    if [ -n "${system_content:-}" ]; then
+        printf '%s\n' "$system_content"
+    elif [ -n "${WRT_DEVICE:-}" ]; then
+        printf '设备：%s\n' "$WRT_DEVICE"
+    fi
 }
 
 write_notify_content() {
@@ -43,6 +46,7 @@ write_notify_content() {
         fi
         echo ""
         if [ "${COMPILE_STATUS:-unknown}" = "success" ] && [ "${WRT_RELEASE_FIRMWARE:-false}" = "true" ]; then
+            local release_tag="${OUTPUT_NAME_PREFIX:-${START_TIME:?START_TIME is required}_${DEVICE_SUBTARGET:?DEVICE_SUBTARGET is required}}"
             echo "Release下载地址：https://github.com/${GITHUB_REPOSITORY}/releases/tag/${release_tag}"
         fi
         if [ "${COMPILE_STATUS:-unknown}" = "success" ]; then

@@ -165,21 +165,61 @@ jobs:
       run: |
         df -hT $GITHUB_WORKSPACE /builder
 
-    - name: Build System Setup (初始化编译环境)
-      uses: sbwml/actions@openwrt-build-setup
+    - name: Checkout (下载当前源码)
+      id: checkout
+      uses: actions/checkout@v6.0.1
 
-    - name: Install Workflow Extras (安装补充工具)
+    - name: Build System Setup (初始化编译环境)
+      timeout-minutes: 12
+      shell: bash
       run: |
-        sudo apt-get update
-        sudo apt-get install -y dos2unix
+        # 只为本步骤提供 Ubuntu 源，保留 Runner 的 APT 配置。
+        sources=$(mktemp --suffix=.list "$RUNNER_TEMP/openwrt-apt.XXXXXX")
+        trap 'rm -f "$sources"' EXIT
+        write_sources() {
+          local archive="$1" security="$2" suite
+          for suite in noble noble-updates noble-backports; do
+            printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] %s %s main restricted universe multiverse\n' "$archive" "$suite"
+          done
+          printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] %s noble-security main restricted universe multiverse\n' "$security"
+        }
+        apt_options=(
+          -o "Dir::Etc::sourcelist=$sources"
+          -o Dir::Etc::sourceparts=-
+          -o Acquire::Retries=2
+          -o Acquire::https::Timeout=20
+          -o Acquire::Languages=none
+          -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false
+        )
+        write_sources https://azure.archive.ubuntu.com/ubuntu https://azure.archive.ubuntu.com/ubuntu > "$sources"
+        if ! sudo apt-get "${apt_options[@]}" update --error-on=any; then
+          echo "::warning::Ubuntu Azure 镜像更新失败，切换到 Ubuntu 官方软件源"
+          write_sources https://archive.ubuntu.com/ubuntu https://security.ubuntu.com/ubuntu > "$sources"
+          sudo apt-get "${apt_options[@]}" update --error-on=any
+        fi
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get "${apt_options[@]}" install -y \
+          antlr3 asciidoc autoconf automake binutils \
+          bison build-essential bzip2 ccache cmake \
+          coreutils curl dos2unix file flex g++ \
+          g++-multilib gawk gcc-multilib gettext git \
+          gperf haveged jq lib32gcc-s1 libc6-dev-i386 \
+          libelf-dev libfuse-dev libglib2.0-dev libgnutls28-dev libncurses-dev \
+          libplist-utils libpython3-dev libreadline-dev libssl-dev libtool \
+          msmtp patch python3 python3-pip python3-ply \
+          python3-pyelftools qemu-utils rename rsync scons \
+          subversion swig texinfo uglifyjs unzip \
+          upx-ucl wget xmlto zlib1g-dev
+
+        # Docker 由 Runner 提供，保留 OpenWrt dockerd 构建使用的 docker-init 路径。
+        if [ -f /usr/libexec/docker/docker-init ]; then
+          sudo ln -sf /usr/libexec/docker/docker-init /usr/local/bin/docker-init
+        fi
+        sudo apt-get clean
         sudo timedatectl set-timezone 'Asia/Shanghai'
 
     - name: Install LLVM
       if: env.INSTALL_LLVM == 'true'
       uses: sbwml/actions@install-llvm
-
-    - name: Checkout (下载当前源码)
-      uses: actions/checkout@v6.0.1
 
     - name: Check Disk (磁盘信息)
       run: |
@@ -530,7 +570,7 @@ jobs:
         echo '1' > tmp/.build
 
     - name: Print Cache Status (打印缓存命中状态)
-      if: always() && env.CACHE_TOOLCHAIN == 'true'
+      if: always() && steps.clone_source.outcome == 'success' && env.CACHE_TOOLCHAIN == 'true'
       working-directory: ${{ env.OPENWRT_PATH }}
       run: |
         echo "【Lin】工具链精确命中：${{ steps.restore_toolchain_cache.outputs.cache-hit }}"
@@ -670,17 +710,24 @@ jobs:
     - name: Finalize Compile Status
       id: finalize_compile
       if: always()
+      env:
+        COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+        JOB_STATUS: ${{ job.status }}
       run: |
+        status="$COMPILE_OUTCOME"
+        if [ "$status" = 'skipped' ]; then
+          status="$JOB_STATUS"
+        fi
         END_DATE=$(date +"D%y%m%d")
         END_TIME=$(date +"D%y%m%d_T%H%M%S")
         echo "END_DATE=$END_DATE" >> $GITHUB_ENV
         echo "END_TIME=$END_TIME" >> $GITHUB_ENV
-        echo "status=${{ steps.compile.outcome }}" >> $GITHUB_OUTPUT
-        echo "COMPILE_STATUS=${{ steps.compile.outcome }}" >> $GITHUB_ENV
-        echo "【Lin】${{ env.DEVICE_SUBTARGET }}-${{ env.DEVICE_PROFILE }}编译状态：${{ steps.compile.outcome }}，结束时间：$END_TIME"
+        echo "status=$status" >> $GITHUB_OUTPUT
+        echo "COMPILE_STATUS=$status" >> $GITHUB_ENV
+        echo "【Lin】$WRT_DEVICE 编译状态：$status，结束时间：$END_TIME"
 
     - name: Print ccache Statistics (打印 ccache 命中统计)
-      if: always() && env.CACHE_TOOLCHAIN == 'true'
+      if: always() && steps.clone_source.outcome == 'success' && env.CACHE_TOOLCHAIN == 'true'
       working-directory: ${{ env.OPENWRT_PATH }}
       run: |
         echo "【Lin】CCACHE_DIR=${CCACHE_DIR:-未设置}"
@@ -744,14 +791,14 @@ jobs:
 
     - name: Create Notification Content (创建推送结果内容)
       id: notification_content
-      if: always() && steps.finalize_compile.outputs.status != 'cancelled'
+      if: always() && steps.checkout.outcome == 'success' && steps.finalize_compile.outputs.status != 'cancelled'
       continue-on-error: true
       run: |
         bash "$GITHUB_WORKSPACE/$WRT_DIR_SCRIPTS/ci_create_notifications.sh"
 
     - name: Send DingTalk Result Notification (发送钉钉结果通知)
       continue-on-error: true
-      if: always() && env.WEBHOOK_DINGDING != '' && steps.finalize_compile.outputs.status != 'cancelled'
+      if: always() && steps.notification_content.outcome == 'success' && env.WEBHOOK_DINGDING != ''
       env:
         DINGDING_MESSAGE: |
           ${{ env.notify_content }}
@@ -764,7 +811,7 @@ jobs:
 
     - name: Send Feishu Result Notification (发送飞书结果通知)
       continue-on-error: true
-      if: always() && env.WEBHOOK_FEISHU != '' && steps.finalize_compile.outputs.status != 'cancelled'
+      if: always() && steps.notification_content.outcome == 'success' && env.WEBHOOK_FEISHU != ''
       run: |
         payload=$(python3 -c '
         import json, os
@@ -825,7 +872,7 @@ jobs:
         fi
 
     - name: Cleanup Workspace Before Cache Save
-      if: always()
+      if: always() && steps.clone_source.outcome == 'success'
       working-directory: ${{ env.OPENWRT_PATH }}
       run: |
         echo "【Lin】为缓存保存释放磁盘空间..."
@@ -869,7 +916,7 @@ jobs:
           ${{ env.OPENWRT_PATH }}/.ccache
 
     - name: Fail Workflow If Compile Failed
-      if: always() && steps.finalize_compile.outputs.status != 'success'
+      if: always() && steps.compile.outcome == 'failure'
       run: |
-        echo "【Lin】编译失败，通知已发送"
+        echo "【Lin】固件编译失败，请查看 Build Firmware 的日志"
         exit 1
