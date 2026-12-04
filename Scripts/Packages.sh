@@ -660,6 +660,48 @@ apply_lean_package_overrides() {
 
 }
 
+# 在 feeds 原位置替换成配套的 nftables 版本，保留已安装的 feed 链接和 LuCI Makefile 的相对路径。
+replace_mwan3_for_fw4() (
+    # 前端和后端使用同一个上游发布标签，升级只改这一处。
+    local release_tag='v3.6.12-1'
+    local backend_dir='../feeds/packages/net/mwan3'
+    local luci_dir='../feeds/luci/applications/luci-app-mwan3'
+    local staging_dir
+    local replaced=false
+
+    staging_dir=$(mktemp -d ../feeds/.mwan3.XXXXXX) || return
+    trap '
+        if [ "$replaced" = false ]; then
+            if [ -d "$staging_dir/old-backend" ]; then
+                rm -rf "$backend_dir" && mv "$staging_dir/old-backend" "$backend_dir" || exit 1
+            fi
+            if [ -d "$staging_dir/old-luci" ]; then
+                rm -rf "$luci_dir" && mv "$staging_dir/old-luci" "$luci_dir" || exit 1
+            fi
+        fi
+        rm -rf "$staging_dir"
+    ' EXIT
+
+    clone_repo_shallow 'https://github.com/dl12345/mwan3.git' \
+        "$release_tag" "$staging_dir/mwan3" || return
+    clone_repo_shallow 'https://github.com/dl12345/luci-app-mwan3.git' \
+        "$release_tag" "$staging_dir/luci-app-mwan3" || return
+
+    if [ ! -f "$backend_dir/Makefile" ] || [ ! -f "$luci_dir/Makefile" ] ||
+       [ ! -f "$staging_dir/mwan3/Makefile" ] || [ ! -f "$staging_dir/luci-app-mwan3/Makefile" ]; then
+        echo '【Lin】mwan3 或 luci-app-mwan3 的 Makefile 缺失' >&2
+        return 1
+    fi
+
+    rm -rf "$staging_dir/mwan3/.git" "$staging_dir/luci-app-mwan3/.git" || return
+    mv "$backend_dir" "$staging_dir/old-backend" || return
+    mv "$luci_dir" "$staging_dir/old-luci" || return
+    mv "$staging_dir/mwan3" "$backend_dir" || return
+    mv "$staging_dir/luci-app-mwan3" "$luci_dir" || return
+    replaced=true
+    echo "【Lin】已替换 mwan3 和 luci-app-mwan3 为 nftables 版 $release_tag"
+)
+
 # iwrt 配置族源码风格：vikingyfy/libwrt 共用。
 apply_iwrt_package_overrides() {
     echo "【Lin】启用 iwrt 配置族专属包覆盖"
@@ -983,6 +1025,13 @@ apply_post_update_fixes() {
 # 2. 应用源码配置族专属覆盖（lean 或 iwrt）
 # 3. 执行后置修补链
 main() {
+    local firewall=${WRT_FIREWALL:-fw4}
+    if [ "${SOURCE_CONFIG_FAMILY}" = 'iwrt' ] && [[ "$firewall" = fw4 || "$firewall" = FW4 ]] &&
+       [ -f "${openwrt_workdir}/.config" ] &&
+       grep -Eq '^CONFIG_PACKAGE_luci-app-mwan3=[ym]([[:space:]]|$)' "${openwrt_workdir}/.config"; then
+        replace_mwan3_for_fw4 || return
+    fi
+
     resolve_packages_luci_feed_branch
     apply_common_package_overrides
 

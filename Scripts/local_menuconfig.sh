@@ -252,19 +252,6 @@ echo "【Lin】更新并安装 feeds"
 perl ./scripts/feeds update -a
 perl ./scripts/feeds install -a
 
-echo "【Lin】执行自定义包脚本：$WRT_DIYPackages"
-cd ./package
-WRT_RESOLVED_DIY_PACKAGES=$(
-	bash "$SCRIPT_ROOT/resolve_device_script.sh" \
-		"$SCRIPT_ROOT" \
-		"$WRT_DIYPackages" \
-		"$WRT_DEVICE"
-)
-require_file "$SCRIPT_ROOT/$WRT_RESOLVED_DIY_PACKAGES"
-echo "【Lin】实际自定义包脚本：$WRT_RESOLVED_DIY_PACKAGES"
-bash "$SCRIPT_ROOT/$WRT_RESOLVED_DIY_PACKAGES"
-cd "$OPENWRT_PATH"
-
 echo "【Lin】导出参数化配置"
 rm -f .config
 EXPORT_ARGS=(
@@ -277,6 +264,20 @@ if [ -n "$WRT_OVERLAYS" ]; then
 	EXPORT_ARGS+=(--overlay "$WRT_OVERLAYS")
 fi
 bash "$SCRIPT_ROOT/export_config.sh" "${EXPORT_ARGS[@]}"
+
+echo "【Lin】执行自定义包脚本：$WRT_DIYPackages"
+WRT_RESOLVED_DIY_PACKAGES=$(
+	bash "$SCRIPT_ROOT/resolve_device_script.sh" \
+		"$SCRIPT_ROOT" \
+		"$WRT_DIYPackages" \
+		"$WRT_DEVICE"
+)
+require_file "$SCRIPT_ROOT/$WRT_RESOLVED_DIY_PACKAGES"
+echo "【Lin】实际自定义包脚本：$WRT_RESOLVED_DIY_PACKAGES"
+(
+	cd ./package
+	bash "$SCRIPT_ROOT/$WRT_RESOLVED_DIY_PACKAGES"
+)
 
 echo "【Lin】加载自定义系统设置"
 bash "$SCRIPT_ROOT/$WRT_DIY_SETTING" \
