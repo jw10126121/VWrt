@@ -262,6 +262,14 @@ update_dockerman_packages() {
         return "${clone_status}"
     fi
 
+    # 先修补首次启动逻辑，确保补丁失败时现有包还未被替换。
+    if [ -f "${repo_name}/luci-app-dockerman/root/etc/uci-defaults/luci-app-dockerman" ] &&
+        ! git -C "${repo_name}" apply "${current_script_dir}/patch/dockerman-default-off.patch"; then
+        rm -rf "${repo_name}"
+        echo "【Lin】无法应用 Dockerman 默认关闭补丁，保留现有包" >&2
+        return 1
+    fi
+
     for package_name in docker dockerd containerd runc docker-compose luci-lib-docker luci-app-dockerman; do
         found=$(find "${repo_name}" -mindepth 1 -maxdepth 2 -type d -iname "${package_name}" -print | head -n 1)
         if [ -n "${found}" ] && [ -f "${found}/Makefile" ]; then
@@ -748,7 +756,7 @@ apply_iwrt_package_overrides() {
     # update_package_list "luci-app-homeproxy sing-box" "XiaoHaiSly/luci-app-homeproxy" "main"
     update_package_list "luci-app-homeproxy hiddify-core" "XiaoHaiSly/luci-app-homeproxy" "main"
 
-    update_dockerman_packages "XiaoHaiSly/openwrt-packages" "main"
+    update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "75532eabbaa79251cbf2d4133a972e39cb8caf97"
 
 
 }
@@ -1038,7 +1046,7 @@ main() {
 
     case "${SOURCE_CONFIG_FAMILY}" in
         iwrt)
-            apply_iwrt_package_overrides
+            apply_iwrt_package_overrides || return
             ;;
         lean|*)
             apply_lean_package_overrides

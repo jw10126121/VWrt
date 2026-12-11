@@ -143,5 +143,5 @@ test "$(cat docker/Makefile)" = unchanged
 echo 'test_packages_dockerman_no_feed: ok'
 
 awk '/^apply_iwrt_package_overrides\(\) \{/,/^}/' "$target_script" | \
-    grep -q 'update_dockerman_packages "XiaoHaiSly/openwrt-packages" "main"'
+    grep -Fq 'update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "75532eabbaa79251cbf2d4133a972e39cb8caf97"'
 echo 'test_packages_dockerman_iwrt_integration: ok'

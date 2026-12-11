@@ -1,0 +1,29 @@
+--- a/luci-app-dockerman/root/etc/uci-defaults/luci-app-dockerman
++++ b/luci-app-dockerman/root/etc/uci-defaults/luci-app-dockerman
+@@ -6,4 +6,10 @@
+ rm -fr /tmp/luci-indexcache /tmp/luci-modulecache >/dev/null 2>&1
+ touch /etc/config/dockerd
+-ls /etc/rc.d/*dockerd &> /dev/null && uci -q set dockerd.globals.auto_start="1" || uci -q set dockerd.globals.auto_start="0"
++if [ -x /etc/init.d/dockerd ]; then
++	/etc/init.d/dockerd disable || exit 1
++	if /etc/init.d/dockerd running; then
++		/etc/init.d/dockerd stop || exit 1
++	fi
++fi
++uci -q set dockerd.globals.auto_start="0" || exit 1
+ uci -q batch <<-EOF >/dev/null
+@@ -30,6 +36,10 @@
+ config_foreach remove_firewall firewall
+-# Convert ac_allowed_container to ac_allowed_ports
+-(sleep 30s && /etc/init.d/dockerman convert;/etc/init.d/dockerman restart) &
+-
+-/etc/init.d/dockerd restart &
++if [ -x /etc/init.d/dockerd ]; then
++	/etc/init.d/dockerd uciadd
++fi
++# Convert access rules only when Docker is available for container lookups.
++(
++	sleep 30s && /etc/init.d/dockerd running && /etc/init.d/dockerman convert
++	/etc/init.d/dockerman restart
++) &
+ exit 0
