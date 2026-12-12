@@ -756,7 +756,8 @@ apply_iwrt_package_overrides() {
     # update_package_list "luci-app-homeproxy sing-box" "XiaoHaiSly/luci-app-homeproxy" "main"
     update_package_list "luci-app-homeproxy hiddify-core" "XiaoHaiSly/luci-app-homeproxy" "main"
 
-    update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "75532eabbaa79251cbf2d4133a972e39cb8caf97"
+    update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "main"
+    # update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "75532eabbaa79251cbf2d4133a972e39cb8caf97"
 
 
 }
