@@ -243,7 +243,7 @@ update_dockerman_packages() {
     local package_ref=$2
     local docker_feed_dir='../feeds/packages/utils'
     local repo_name full_repo clone_status package_name found package_destination
-    local docker_cli_version dockerd_version
+    local docker_cli_version dockerd_version dockerd_dir
 
     if [ ! -d "${docker_feed_dir}" ]; then
         echo "【Lin】未找到 ${docker_feed_dir}，跳过 Dockerman 包替换，保留现有包"
@@ -262,7 +262,16 @@ update_dockerman_packages() {
         return "${clone_status}"
     fi
 
-    # 先修补首次启动逻辑，确保补丁失败时现有包还未被替换。
+    # 新版没有 LuCI 的 uci-defaults，预装和单独安装都要从 dockerd 包控制自启。
+    dockerd_dir=$(find "${repo_name}" -mindepth 1 -maxdepth 2 -type d -iname dockerd -print | head -n 1)
+    if [ -n "${dockerd_dir}" ] && [ -f "${dockerd_dir}/Makefile" ] &&
+        ! git -C "${repo_name}" apply -p2 --directory="${dockerd_dir#"${repo_name}/"}" "${current_script_dir}/patch/dockerd-default-off.patch"; then
+        rm -rf "${repo_name}"
+        echo "【Lin】无法应用 dockerd 默认关闭补丁，保留现有包" >&2
+        return 1
+    fi
+
+    # 旧版 LuCI 初始化脚本还会单独重启 dockerd。
     if [ -f "${repo_name}/luci-app-dockerman/root/etc/uci-defaults/luci-app-dockerman" ] &&
         ! git -C "${repo_name}" apply "${current_script_dir}/patch/dockerman-default-off.patch"; then
         rm -rf "${repo_name}"
@@ -757,7 +766,6 @@ apply_iwrt_package_overrides() {
     update_package_list "luci-app-homeproxy hiddify-core" "XiaoHaiSly/luci-app-homeproxy" "main"
 
     update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "main"
-    # update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "75532eabbaa79251cbf2d4133a972e39cb8caf97"
 
 
 }

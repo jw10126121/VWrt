@@ -2,7 +2,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-target_script="$repo_root/Scripts/Packages.sh"
+current_script_dir="$repo_root/Scripts"
+target_script="$current_script_dir/Packages.sh"
 test_dir="$(mktemp -d)"
 trap 'rm -rf "$test_dir"' EXIT
 
@@ -43,6 +44,56 @@ check:
 	@test "$(TINI_LAYOUT_OK)" = yes
 	@test -f ../docker/Makefile -a -f ../containerd/Makefile -a -f ../runc/Makefile
 	@./git-short-commit.sh
+
+define Package/dockerd/install
+endef
+
+define Package/dockerd/postinst
+#!/bin/sh
+[ -n "$$IPKG_INSTROOT" ] || {
+	/etc/init.d/dockerd enable
+	/etc/init.d/dockerd uciadd
+	/etc/init.d/dockerd start
+}
+endef
+
+define Package/dockerd/prerm
+#!/bin/sh
+[ -n "$$IPKG_INSTROOT" ] || {
+	/etc/init.d/dockerd disable
+	/etc/init.d/dockerd stop
+	/etc/init.d/dockerd ucidel
+}
+endef
+
+EOF
+mkdir -p "$fixture/dockerd/files"
+cat > "$fixture/dockerd/files/dockerd.init" <<'EOF'
+#!/bin/sh /etc/rc.common
+
+USE_PROCD=1
+START=99
+
+extra_command "uciadd" "<interface> <device> <zone> Add docker bridge configuration to network and firewall uci config"
+
+find_lan_zone() {
+	:
+}
+
+boot() {
+	uciadd
+	rc_procd start_service
+}
+
+uciadd() {
+	echo network
+}
+
+start_service() {
+	local nofile=$(cat /proc/sys/fs/nr_open)
+
+	echo started
+}
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$fixture/dockerd/git-short-commit.sh"
 chmod -x "$fixture/dockerd/git-short-commit.sh"
@@ -88,12 +139,42 @@ check_layout() {
     make -s -C ../feeds/packages/utils/dockerd check
 }
 
+# rc.common 在加载 init 脚本后按 action 分发命令。仅模拟服务状态与操作。
+run_init() (
+    export IPKG_INSTROOT="$1" pkgname="$2" PKG_ROOT="$3"
+    action="$4"
+    extra_command() { :; }
+    disable() { echo disabled; }
+    enable() { echo enabled; }
+    autostart=${5:-no}
+    enabled() { test "$autostart" = yes; }
+    service_running() { return 1; }
+    start() { start_service; }
+    cat() { echo 1024; }
+    . ../feeds/packages/utils/dockerd/files/dockerd.init
+    "$action"
+)
+
 setup_tree flat
 update_dockerman_packages XiaoHaiSly/openwrt-packages main > "$test_dir/flat.log" 2>&1
 check_layout
 update_dockerman_packages XiaoHaiSly/openwrt-packages main >> "$test_dir/flat.log" 2>&1
 check_layout
 echo 'test_packages_dockerman_flat_and_repeat: ok'
+
+if grep -q '^define Package/dockerd/postinst$' ../feeds/packages/utils/dockerd/Makefile; then
+    echo 'ASSERT FAILED: dockerd postinst would force autostart' >&2
+    exit 1
+fi
+test "$(run_init /rootfs '' '' enable)" = disabled
+test "$(run_init '' dockerd '' enable)" = disabled
+test "$(run_init '' dockerd '' start)" = ''
+test "$(run_init '' '' / enable)" = disabled
+test "$(run_init '' '' / start)" = ''
+test "$(run_init '' '' '' enable)" = enabled
+test "$(run_init '' '' '' start)" = $'network\nstarted'
+test "$(run_init '' dockerd '' start yes)" = $'network\nstarted'
+echo 'test_packages_dockerman_default_off: ok'
 
 mkdir -p "$test_dir/fixtures/nested/luci-app-dockerman"
 cp -R "$fixture/." "$test_dir/fixtures/nested/luci-app-dockerman/"
@@ -106,6 +187,18 @@ check_layout
 test ! -d luci-app-dockerman/docker
 test ! -d luci-app-dockerman/luci-lib-docker
 echo 'test_packages_dockerman_nested: ok'
+
+setup_tree incompatible
+printf 'changed upstream\n' > "$fixture/luci-app-dockerman/dockerd/files/dockerd.init"
+if update_dockerman_packages XiaoHaiSly/openwrt-packages main > "$test_dir/incompatible.log" 2>&1; then
+    echo 'ASSERT FAILED: incompatible dockerd must fail before replacing any package' >&2
+    exit 1
+fi
+grep -q '无法应用 dockerd' "$test_dir/incompatible.log"
+test "$(cat ../feeds/packages/utils/docker/Makefile)" = old-feed
+test "$(cat ../feeds/packages/utils/dockerd/Makefile)" = old-feed
+test -z "$(find . -maxdepth 1 -type d -name 'pkglist_*' -print)"
+echo 'test_packages_dockerman_patch_failure: ok'
 
 fixture="$test_dir/fixtures/partial"
 mkdir -p "$fixture/docker" "$fixture/containerd"
@@ -143,5 +236,5 @@ test "$(cat docker/Makefile)" = unchanged
 echo 'test_packages_dockerman_no_feed: ok'
 
 awk '/^apply_iwrt_package_overrides\(\) \{/,/^}/' "$target_script" | \
-    grep -Fq 'update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "75532eabbaa79251cbf2d4133a972e39cb8caf97"'
+    grep -Fq 'update_dockerman_packages "https://github.com/XiaoHaiSly/luci-app-dockerman.git" "main"'
 echo 'test_packages_dockerman_iwrt_integration: ok'

@@ -1,0 +1,58 @@
+--- a/dockerd/files/dockerd.init
++++ b/dockerd/files/dockerd.init
+@@ -3,4 +3,13 @@
+ USE_PROCD=1
+ START=99
+
++# prepare_rootfs and default_postinst enable init scripts automatically.
++# APK exports pkgname, opkg exports PKG_ROOT. Keep manual rc.common actions intact.
++if [ -n "$IPKG_INSTROOT" ] || [ "$pkgname" = dockerd ] || [ -n "$PKG_ROOT" ]; then
++	case "$action" in
++		enable) disable; exit $? ;;
++		start) enabled || exit 0 ;;
++	esac
++fi
++
+ extra_command "uciadd" "<interface> <device> <zone> Add docker bridge configuration to network and firewall uci config"
+@@ -55,8 +64,3 @@
+ }
+
+-boot() {
+-	uciadd
+-	rc_procd start_service
+-}
+-
+ uciadd() {
+@@ -260,3 +264,5 @@
+ start_service() {
+-	local nofile=$(cat /proc/sys/fs/nr_open)
++	# Set up networking on the first manual start as well as on boot.
++	service_running || uciadd
++	local nofile="$(cat /proc/sys/fs/nr_open)"
+
+--- a/dockerd/Makefile
++++ b/dockerd/Makefile
+@@ -167,19 +167,9 @@
+ endef
+
+-define Package/dockerd/postinst
+-#!/bin/sh
+-[ -n "$$IPKG_INSTROOT" ] || {
+-	/etc/init.d/dockerd enable
+-	/etc/init.d/dockerd uciadd
+-	/etc/init.d/dockerd start
+-}
+-endef
+-
+ define Package/dockerd/prerm
+ #!/bin/sh
+-[ -n "$$IPKG_INSTROOT" ] || {
+-	/etc/init.d/dockerd disable
+-	/etc/init.d/dockerd stop
+-	/etc/init.d/dockerd ucidel
+-}
++[ -n "$$IPKG_INSTROOT" ] && exit 0
++[ "$$PKG_UPGRADE" = 1 ] && exit 0
++/etc/init.d/dockerd stop
++/etc/init.d/dockerd ucidel
+ endef
