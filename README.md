@@ -38,6 +38,12 @@
 
 **GL-MT6000 稳定版** 适用于 Wi-Fi 和无 Wi-Fi 两种配置。选择 `libwrt` 或 `vikingyfy` 并将源码 HASH 留空即可。上游 `openwrt-25.12` 分支仍标为 `25.12-SNAPSHOT`，因此 `CORE-ALL.yml` 固定使用正式发布标签，后续升级需手动更新标签。
 
+**Go 编译工具链** 在 GL-MT6000、CMIOT-AX18 和 JD-AX6600 的 FW4 构建中，`Scripts/prepare_go_toolchain.sh` 将 ImmortalWrt 25.12 的默认 `golang/host` 切换到 Go 1.27。MT6000 的 `v25.12.2` 使用固定的 packages 提交，脚本按[官方配方](https://github.com/immortalwrt/packages/blob/8d87bed9f6714dfdafe807aedf63f0a35e36b8cc/lang/golang/golang1.27/Makefile)补入 Go 1.27.5。LibWrt 直接使用 `openwrt-25.12` 已有的 1.27.5 或更新的 1.27 补丁版。Go 1.26 配方保留供显式依赖使用。升级稳定版时需同步核对脚本中的 packages 提交和 Go 配方。
+
+**Go 引导加速** 上述构建在 GitHub Actions 中通过 `actions/setup-go` 准备 Go 1.27.5，跳过多阶段引导编译。OpenWrt 仍按自己的配方编译 host Go。若安装失败或配置中已指定引导方式，则沿用原配置。本地构建及导出的 `seed.config` 均不依赖 Runner 上的 Go 路径。
+
+**Node.js 预编译** `Scripts/lib/lang_node_prebuilt.sh` 在 25.12 中仅替换 `feeds/packages/lang/node/node`，保留其他 `node-*` 子包和已有软链。找不到匹配分支或替换失败时沿用官方配方。此步骤不会主动启用 Node.js，实际编译时仍需上游提供对应架构的预编译包。
+
 **风味命名：** 元信息中的“源码风味”、产物文件名前缀和发布名都以实际克隆的上游仓库为准。VIKINGYFY 源码标记为 `vikingyfy`；非 IPQ 设备即使在入口选择 `vikingyfy` 或 `libwrt`，构建结果也会标记为 `immortalwrt`。
 
 三种入口共用同一套设备配置和构建脚本，通过 `SOURCE_TYPE`（`lean` / `vikingyfy` / `libwrt`）和 `WRT_FIREWALL` 参数区分。`vikingyfy` 与 `libwrt` 都属于 iwrt 配置族，默认使用 fw4；`lean` 默认使用 fw3。

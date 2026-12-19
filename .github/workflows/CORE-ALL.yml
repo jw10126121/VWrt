@@ -442,9 +442,11 @@ jobs:
         echo "【Lin】feeds内容：$(cat ./feeds.conf.default)"
 
     - name: Update Feeds (更新并安装feeds)
+      id: update_feeds
       working-directory: ${{ env.OPENWRT_PATH }}
       run: |
         ./scripts/feeds update -a
+        bash "$GITHUB_WORKSPACE/$WRT_DIR_SCRIPTS/prepare_go_toolchain.sh" "$WRT_DEVICE" "$WRT_FIREWALL"
         ./scripts/feeds install -a
 
     - name: DIY Packages (自定义包)
@@ -506,8 +508,13 @@ jobs:
         echo "WRT_EXTRA_CONFIGS_FILE=$WRT_EXTRA_CONFIGS_FILE" >> "$GITHUB_ENV"
 
     - name: Defconfig (确认配置)
+      id: defconfig
       working-directory: ${{ env.OPENWRT_PATH }}
       run: |
+        # 尊重设备配置或临时配置中显式指定的 Go 引导方式。
+        if ! grep -Eq '^(# )?CONFIG_GOLANG_(BUILD_BOOTSTRAP|EXTERNAL_BOOTSTRAP_ROOT)(=| )' .config; then
+          echo 'allow_go_bootstrap=true' >> "$GITHUB_OUTPUT"
+        fi
         make defconfig > /dev/null 2>&1
         ./scripts/diffconfig.sh > seed.config
         # 从配置文件中获取架构, 一般是defconfig后获取
@@ -515,6 +522,23 @@ jobs:
         echo "DEVICE_ARCH=$DEVICE_ARCH" >> $GITHUB_ENV
         echo "【Lin】make defconfig后配置文件为："
         echo "$(cat seed.config)"
+
+    - name: Setup Go (准备 Go 引导工具链)
+      id: setup_go
+      if: steps.update_feeds.outputs.go_bootstrap_version != '' && steps.defconfig.outputs.allow_go_bootstrap == 'true'
+      continue-on-error: true
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: ${{ steps.update_feeds.outputs.go_bootstrap_version }}
+        cache: false
+
+    # 在导出 seed.config 之后注入 Runner 路径，保证下载的配置可在本地复用。
+    - name: Configure Go Bootstrap (跳过多阶段 Go 引导编译)
+      if: steps.setup_go.outcome == 'success'
+      working-directory: ${{ env.OPENWRT_PATH }}
+      env:
+        GO_BOOTSTRAP_ROOT: ${{ steps.setup_go.outputs.GOROOT }}
+      run: bash "$GITHUB_WORKSPACE/$WRT_DIR_SCRIPTS/ci_go_bootstrap.sh"
 
     - name: DIY after defconfig (确认config后执行脚本)
       working-directory: ${{ env.OPENWRT_PATH }}

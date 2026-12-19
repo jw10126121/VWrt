@@ -19,6 +19,7 @@ make_openwrt_tree() {
 
     mkdir -p "$root_dir/include" "$root_dir/feeds/packages/lang/node"
     printf 'original-node\n' > "$root_dir/feeds/packages/lang/node/SOURCE.txt"
+    printf 'PKG_NAME:=node\n' > "$root_dir/feeds/packages/lang/node/Makefile"
     cat > "$root_dir/.config" <<EOF
 CONFIG_VERSION_NUMBER="${config_version}"
 EOF
@@ -35,6 +36,7 @@ make_openwrt_tree_without_version() {
 
     mkdir -p "$root_dir/include" "$root_dir/feeds/packages/lang/node"
     printf 'original-node\n' > "$root_dir/feeds/packages/lang/node/SOURCE.txt"
+    printf 'PKG_NAME:=node\n' > "$root_dir/feeds/packages/lang/node/Makefile"
     : > "$root_dir/.config"
     : > "$root_dir/include/version.mk"
     cat > "$root_dir/feeds.conf.default" <<'EOF'
@@ -135,5 +137,31 @@ grep -Fxq 'original-node' "$WORKDIR_ROLLBACK/feeds/packages/lang/node/SOURCE.txt
     echo "Backup directory should be removed after rollback" >&2
     exit 1
 }
+
+# 25.12 已执行 feeds install，Node.js 和其他 node-* 配方必须保留各自的软链。
+tree="$TMPDIR/openwrt-nested"
+make_openwrt_tree "$tree" '25.12.2'
+node="$tree/feeds/packages/lang/node"
+links="$tree/package/feeds/packages"
+mkdir -p "$node/node" "$node/node-argon2" "$links"
+mv "$node/Makefile" "$node/node/Makefile"
+echo 'PKG_NAME:=node-argon2' > "$node/node-argon2/Makefile"
+for pkg in node node-argon2; do
+    ln -s "../../../feeds/packages/lang/node/$pkg" "$links/$pkg"
+done
+LANG_NODE_PREBUILT_REPO="$REPO_DIR" bash "$TARGET_SCRIPT" "$tree"
+grep -Fxq 'PKG_BASE:=packages-25.12' "$links/node/Makefile"
+grep -Fxq 'PKG_NAME:=node-argon2' "$links/node-argon2/Makefile"
+test ! -e "$node/node.bak"
+
+# 缺失对应分支或克隆失败时，仍能通过原链接读取配方。
+for versions in '24.10' '25.12'; do
+    if LANG_NODE_GIT_BIN=false LANG_NODE_SUPPORTED_PREBUILT_VERSIONS="$versions" bash "$TARGET_SCRIPT" "$tree"; then
+        exit 1
+    fi
+    grep -Fxq 'PKG_BASE:=packages-25.12' "$links/node/Makefile"
+    grep -Fxq 'PKG_NAME:=node-argon2' "$links/node-argon2/Makefile"
+    test ! -e "$node/node.bak"
+done
 
 echo "test_lang_node_prebuilt: ok"

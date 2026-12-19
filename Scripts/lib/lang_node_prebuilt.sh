@@ -3,13 +3,13 @@
 # 用途：
 # 1. 检测当前 OpenWrt 源码实际对应的主次版本，例如 24.10、25.12。
 # 2. 查询 sbwml/feeds_packages_lang_node 仓库里实际存在的 packages-x.y 分支。
-# 3. 选择一个“最兼容”的预编译分支，替换 feeds/packages/lang/node，规避 Node.js 原生编译失败。
-# 4. 如果替换失败，则自动恢复原始 lang/node 目录，避免把 feeds 目录弄坏。
+# 3. 只替换 Node.js 配方所在目录，保留同级子包和 feeds install 创建的软链。
+# 4. 如果替换失败，则自动恢复原始配方。
 #
 # 设计约束：
 # 1. 该文件保持自包含，不再调用其它 shell 脚本；Packages.sh 只负责调用本文件。
 # 2. 优先尊重远端仓库真实存在的分支，而不是盲目相信本地推导出的 OpenWrt 版本号。
-# 3. 对 25.12 这类“本地版本更高、但预编译仓库未跟上”的情况，允许回退到兼容的旧分支。
+# 3. 新版嵌套目录要求主次版本匹配，旧版平铺目录允许回退到兼容的旧分支。
 # 4. 对比当前源码更老的版本（例如 23.05），不强行套用 24.10 的预编译结果，直接跳过替换。
 
 ### ---------- 日志 ---------- ###
@@ -202,10 +202,10 @@ patch_lang_node_makefile_pkg_base() {
     local selected_version=$2
     local makefile_path="${node_dir}/Makefile"
 
-    [ -f "${makefile_path}" ] || return 0
-    [ -n "${selected_version}" ] || return 0
+    [ -s "${makefile_path}" ] || return 1
+    [ -n "${selected_version}" ] || return 1
 
-    sed -i -E "s/^PKG_BASE:=packages-.*/PKG_BASE:=packages-${selected_version}/" "${makefile_path}"
+    PKG_BASE_VERSION="$selected_version" perl -pi -e 's/^PKG_BASE:=packages-.*/PKG_BASE:=packages-$ENV{PKG_BASE_VERSION}/' "$makefile_path"
 }
 
 # 替换失败时恢复原始 lang/node 目录。
@@ -266,12 +266,22 @@ replace_lang_node_with_prebuilt() {
     local fallback_version=${LANG_NODE_DEFAULT_FALLBACK_VERSION:-}
     local git_bin=${LANG_NODE_GIT_BIN:-git}
     local node_dir="${version_workdir}/feeds/packages/lang/node"
-    local node_dir_bak="${version_workdir}/feeds/packages/lang/node.bak"
+    local node_dir_bak
     local supported_versions=""
     local supported_versions_display=""
     local selected_version=""
 
     log_phase "开始处理 lang_node 预编译替换"
+
+    # 25.12 的 node 和 node-* 并列放在 lang/node/，旧版则直接使用 lang/node。
+    if [ -d "$node_dir/node" ]; then
+        node_dir="$node_dir/node"
+    fi
+    if [ ! -f "$node_dir/Makefile" ]; then
+        log_info "未找到 Node.js 配方，保留原始目录：$node_dir"
+        return 1
+    fi
+    node_dir_bak="${node_dir}.bak"
 
     # 第一步：尽量从本地源码里推导当前 OpenWrt 主次版本。
     log_phase "版本解析"
@@ -289,29 +299,28 @@ replace_lang_node_with_prebuilt() {
 
     log_info "主源码版本号：${OPENWRT_VERSION_MINOR:-未知}；config_version：${CONFIG_VERSION_MINOR:-无}；include_version：${INCLUDE_VERSION_MINOR:-无}；luci_feed_version：${LUCI_FEED_VERSION_MINOR:-无}；supported_versions：${supported_versions_display:-无}；prebuilt_version：${selected_version:-无}"
 
-    if [ ! -d "${node_dir}" ]; then
-        log_info "未找到原始 lang_node 目录：${node_dir}"
-        return 1
-    fi
-
     if [ -z "${selected_version}" ]; then
         log_info "未找到兼容的 lang_node 预编译分支，跳过替换"
         return 1
     fi
 
     if [ -n "${OPENWRT_VERSION_MINOR}" ] && [ "${selected_version}" != "${OPENWRT_VERSION_MINOR}" ]; then
+        if [[ "$node_dir" == */node/node ]]; then
+            log_info "未找到匹配当前版本的预编译包，保留官方 Node.js 配方"
+            return 1
+        fi
         log_info "当前版本 ${OPENWRT_VERSION_MINOR} 未直接受支持，改用兼容预编译分支 packages-${selected_version}"
     fi
 
     # 第四步：正式替换前先备份，保证失败时可回滚。
     log_phase "目录替换"
-    [ -d "${node_dir_bak}" ] && rm -rf "${node_dir_bak}"
-    mv -f "${node_dir}" "${node_dir_bak}"
+    [ ! -e "$node_dir_bak" ] || return 1
+    mv -f "${node_dir}" "${node_dir_bak}" || return 1
     log_info "备份lang_node：${node_dir} -> ${node_dir_bak}"
 
     # 第五步：克隆选中的分支，并修正 Makefile 中的 PKG_BASE。
-    if clone_lang_node_branch "${git_bin}" "${node_prebuilt_repo}" "packages-${selected_version}" "${node_dir}"; then
-        patch_lang_node_makefile_pkg_base "${node_dir}" "${selected_version}"
+    if clone_lang_node_branch "${git_bin}" "${node_prebuilt_repo}" "packages-${selected_version}" "${node_dir}" &&
+       patch_lang_node_makefile_pkg_base "${node_dir}" "${selected_version}"; then
         rm -rf "${node_dir_bak}"
         log_phase "处理完成"
         log_info "替换lang_node成功：${node_dir}"

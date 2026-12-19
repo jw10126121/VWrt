@@ -250,6 +250,7 @@ bash "$SCRIPT_ROOT/$WRT_DIY_FEEDS"
 
 echo "【Lin】更新并安装 feeds"
 perl ./scripts/feeds update -a
+bash "$SCRIPT_ROOT/prepare_go_toolchain.sh" "$WRT_DEVICE" "$WRT_FIREWALL"
 perl ./scripts/feeds install -a
 
 echo "【Lin】导出参数化配置"
