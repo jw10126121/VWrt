@@ -25,7 +25,7 @@ assert re.search(r"^          - libwrt\s*$", source_block, re.M)
 assert re.search(r"^        default: 'libwrt'\s*$", source_block, re.M)
 
 hash_block = workflow.split('      WRT_SOURCE_HASH_INFO:', 1)[1].split('\n#CI', 1)[0]
-assert re.search(r"^        default: ''\s*$", hash_block, re.M), 'source HASH must follow the selected branch by default'
+assert re.search(r"^        default: ''\s*$", hash_block, re.M), 'source HASH must default to the device branch or tag'
 
 jobs = {}
 jobs_text = workflow.split('\njobs:\n', 1)[1]
@@ -48,13 +48,16 @@ assert 'WRT_REPO_BRANCH="25.12-nss"' in core
 
 source_selection = core.split('        # 源码仓库：', 1)[1].split('        echo "WRT_REPO_URL=', 1)[0]
 source_selection = '\n'.join(line[8:] for line in source_selection.splitlines()[1:])
+mt6000_tag = 'v25.12.2'
 cases = [
     ('libwrt', 'cmiot-ax18-nowifi', 'https://github.com/LiBwrt/LibWrt', '25.12-nss'),
     ('libwrt', 'jd-ax6600-wifi', 'https://github.com/LiBwrt/LibWrt', '25.12-nss'),
-    ('libwrt', 'gl-mt6000-wifi', 'https://github.com/immortalwrt/immortalwrt', 'master'),
-    ('libwrt', 'gl-mt6000-nowifi', 'https://github.com/immortalwrt/immortalwrt', 'master'),
+    ('libwrt', 'gl-mt6000-wifi', 'https://github.com/immortalwrt/immortalwrt', mt6000_tag),
+    ('libwrt', 'gl-mt6000-nowifi', 'https://github.com/immortalwrt/immortalwrt', mt6000_tag),
     ('vikingyfy', 'cmiot-ax18-nowifi', 'https://github.com/VIKINGYFY/immortalwrt', 'main'),
-    ('vikingyfy', 'gl-mt6000-wifi', 'https://github.com/immortalwrt/immortalwrt', 'master'),
+    ('vikingyfy', 'gl-mt6000-wifi', 'https://github.com/immortalwrt/immortalwrt', mt6000_tag),
+    ('vikingyfy', 'gl-mt6000-nowifi', 'https://github.com/immortalwrt/immortalwrt', mt6000_tag),
+    ('vikingyfy', 'x86', 'https://github.com/immortalwrt/immortalwrt', 'master'),
     ('lean', 'gl-mt6000-nowifi', 'https://github.com/coolsnowwolf/lede', 'master'),
 ]
 for source, device, repository, branch in cases:

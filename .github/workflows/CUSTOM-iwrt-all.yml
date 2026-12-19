@@ -27,7 +27,7 @@ on:
           - libwrt
         default: 'libwrt'
       WRT_SOURCE_HASH_INFO:
-        description: '源码 HASH，留空使用所选源码分支的最新提交'
+        description: '源码 HASH，留空时 MT6000 使用 ImmortalWrt 正式版，其他设备跟随所选分支'
         required: false
         type: string
         default: ''

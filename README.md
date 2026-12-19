@@ -27,14 +27,16 @@
 
 ## 固件风味
 
-| 风味（产物标记） | 源码 | 分支 | 防火墙 | 说明 |
+| 风味（产物标记） | 源码 | 分支或标签 | 防火墙 | 说明 |
 |------|------|------|--------|------|
 | **`lean`**（LWRT） | [coolsnowwolf/lede](https://github.com/coolsnowwolf/lede) | `master` | fw3 | Lean 源码，兼容性好 |
 | **`vikingyfy`**（入口 `vikingyfy`） | [VIKINGYFY/immortalwrt](https://github.com/VIKINGYFY/immortalwrt) | `main` | fw4 (nftables) | VIKINGYFY 源码，用于高通设备 |
 | **`libwrt`**（LIBWRT） | [LiBwrt/LibWrt](https://github.com/LiBwrt/LibWrt) | `25.12-nss` | fw4 (nftables) | LibWrt 源码，用于高通设备 |
-| **`immortalwrt`** | [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt) | `master` | fw4 (nftables) | 官方 ImmortalWrt，非 IPQ 设备自动使用 |
+| **`immortalwrt`** | [immortalwrt/immortalwrt](https://github.com/immortalwrt/immortalwrt) | GL-MT6000 固定 [v25.12.2](https://github.com/immortalwrt/immortalwrt/tree/v25.12.2)，其他非 IPQ 设备使用 `master` | fw4 (nftables) | 官方 ImmortalWrt |
 
-**源码选择机制：** `SOURCE_TYPE` 选择构建入口，未显式传入 `WRT_REPO_URL` 时实际源码仓库按设备是否为高通平台决定。`lean` 始终使用 coolsnowwolf/lede；`vikingyfy` 和 `libwrt` 在高通（IPQ）设备上分别使用 VIKINGYFY 的 immortalwrt 和 `LiBwrt/LibWrt`，在 GL-MT6000 等非 IPQ 设备上统一回退到官方 `immortalwrt/immortalwrt` 的 `master` 分支。显式传入 `WRT_REPO_URL` 时以传入仓库为准。
+**源码选择机制** 由 `SOURCE_TYPE` 和设备型号共同决定。`lean` 使用 coolsnowwolf/lede。`vikingyfy` 和 `libwrt` 在高通（IPQ）设备上分别使用 VIKINGYFY 的 immortalwrt 和 `LiBwrt/LibWrt`，在非 IPQ 设备上使用官方 ImmortalWrt。显式传入 `WRT_REPO_URL` 时以传入仓库为准。
+
+**GL-MT6000 稳定版** 适用于 Wi-Fi 和无 Wi-Fi 两种配置。选择 `libwrt` 或 `vikingyfy` 并将源码 HASH 留空即可。上游 `openwrt-25.12` 分支仍标为 `25.12-SNAPSHOT`，因此 `CORE-ALL.yml` 固定使用正式发布标签，后续升级需手动更新标签。
 
 **风味命名：** 元信息中的“源码风味”、产物文件名前缀和发布名都以实际克隆的上游仓库为准。VIKINGYFY 源码标记为 `vikingyfy`；非 IPQ 设备即使在入口选择 `vikingyfy` 或 `libwrt`，构建结果也会标记为 `immortalwrt`。
 
@@ -75,7 +77,7 @@
 
 > 各工作流的 `schedule` 定时触发当前均已注释，需在 Actions 页面手动运行。
 
-`CUSTOM-IWRT` 与 `CUSTOM-IWRT-ALL` 的高通设备统一使用外部选择的 `SOURCE_TYPE`：`vikingyfy` 使用 VIKINGYFY 的 immortalwrt（风味标记 `vikingyfy`），`libwrt` 使用 LibWrt `25.12-nss`（风味标记 `libwrt`）。两者的 GL-MT6000 配置始终解析为官方 ImmortalWrt `master`，产物风味标记为 `immortalwrt`。预设工作流对 `libwrt` 显式传入 `apk`，`vikingyfy` 的 `auto` 也会解析为 `apk`。源码 HASH 留空时跟随各设备实际源码分支的最新提交；批量任务涉及不同仓库，填写 HASH 时须确保提交适用于全部设备。设备配置、插件脚本、LAN IP 和发布选项保持一致。
+`CUSTOM-IWRT` 与 `CUSTOM-IWRT-ALL` 的高通设备跟随 `SOURCE_TYPE` 选择的源码分支，GL-MT6000 默认使用官方 ImmortalWrt 稳定版，产物风味标记为 `immortalwrt`。预设工作流对 `libwrt` 显式传入 `apk`，`vikingyfy` 的 `auto` 也会解析为 `apk`。
 
 ### DEFAULT 工作流参数
 
@@ -112,7 +114,7 @@
 - `WRT_EXTRA_CONFIGS` 用于临时追加 Kconfig 配置，支持 `luci-app-wol`、`luci-app-wol=y`、`CONFIG_PACKAGE_xxx=y` 等写法，可用空格、逗号或换行分隔
 - `WHAT_MY_SAY` 会写入编译说明文件和开始/结果通知，便于标记本次构建用途
 - overlay 文件可用 `# OVERLAY_GROUP=<组名>` 声明互斥组；同组内按 `WRT_OVERLAYS` 顺序以最后一个为准
-- `WRT_SOURCE_HASH_INFO` 留空时使用所选源码分支的最新提交；填写时会在克隆后检出该提交。批量构建涉及不同源码仓库，固定 HASH 时需确保该提交适用于各设备。
+- `WRT_SOURCE_HASH_INFO` 留空时使用设备默认的分支或标签。填写后会覆盖默认版本，检出指定提交。批量构建涉及不同源码仓库，固定 HASH 时需确保该提交适用于各设备。
 
 ### 构建缓存
 
@@ -219,7 +221,7 @@ libwrt_1a2b3c4_cmiot_ax18_nowifi_fw4_apk_frps_D261025_T120000
 - 安装包目录按插件分组，分组里只保留需要上传安装的包：`.config` 中为 `=y`（已编译进固件）的依赖会被跳过，插件主包与语言包始终保留
 - Artifact 名称：`<前缀>` 与 `<前缀>-packages`；Release 的 tag 和标题同样使用 `<前缀>`
 
-短 hash 取实际检出源码提交的 Git 默认短 hash（通常为 7 位）。源码 HASH 留空时跟随分支最新提交，因此不同次构建的前缀通常不同；固定 `WRT_SOURCE_HASH_INFO` 后，前缀中的短 hash 对应该提交。
+短 hash 取实际检出源码提交的 Git 默认短 hash（通常为 7 位）。GL-MT6000 使用同一个 ImmortalWrt 正式版标签时，源码短 hash 保持不变。
 
 ## 下载固件
 

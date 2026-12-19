@@ -326,7 +326,11 @@ jobs:
           WRT_REPO_BRANCH="main"
         else
           WRT_REPO_URL="https://github.com/immortalwrt/immortalwrt"
-          WRT_REPO_BRANCH="master"
+          # openwrt-25.12 分支仍标为 SNAPSHOT，MT6000 固定使用正式发布标签。
+          case "$WRT_DEVICE" in
+            gl-mt6000|gl-mt6000-*) WRT_REPO_BRANCH="v25.12.2" ;;
+            *) WRT_REPO_BRANCH="master" ;;
+          esac
         fi
         echo "WRT_REPO_URL=${WRT_REPO_URL}" >> $GITHUB_ENV
         echo "WRT_REPO_BRANCH=${WRT_REPO_BRANCH}" >> $GITHUB_ENV
