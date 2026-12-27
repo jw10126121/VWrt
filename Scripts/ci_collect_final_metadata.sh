@@ -359,7 +359,7 @@ elif grep -q '^CONFIG_PACKAGE_frpc=y$' "${openwrt_path}/.config" 2>/dev/null && 
 fi
 
 build_variant_tag="${source_flavor_tag}_${fw_stack_tag}_${package_manager_tag}_${frp_role_tag}"
-output_name_prefix="${source_flavor_tag}_${repo_git_hash_simple}_${device_name_alias}_${fw_stack_tag}_${package_manager_tag}_${frp_role_tag}_${start_time_tag}"
+output_name_prefix="${source_flavor_tag}_${device_name_alias}_${fw_stack_tag}_${package_manager_tag}_${frp_role_tag}_${start_time_tag}_${repo_git_hash_simple}"
 
 # 统一拼接给 README / 通知消息使用的固件说明正文。
 # 文案仍保持“内核版本 / LUCI版本 / OP版本”，以兼容现有通知与 README，

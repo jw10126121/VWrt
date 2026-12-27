@@ -212,13 +212,13 @@ APK 构建会在源码的 `package/system/apk/patches/` 写入 `0101-allow-untru
 固件、配置说明和安装包使用同一前缀：
 
 ```text
-<源码风味>_<源码短hash>_<设备别名>_<防火墙>_<包管理器>_<FRP角色>_<开始时间>
+<源码风味>_<设备别名>_<防火墙>_<包管理器>_<FRP角色>_<开始时间>_<源码短hash>
 ```
 
 例如：
 
 ```text
-libwrt_1a2b3c4_cmiot_ax18_nowifi_fw4_apk_frps_D261025_T120000
+libwrt_cmiot_ax18_nowifi_fw4_apk_frps_D261025_T120000_1a2b3c4
 ```
 
 - 固件镜像在原前缀后追加镜像类型，如 `_squashfs-sysupgrade.bin`
