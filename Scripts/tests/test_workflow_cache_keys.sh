@@ -85,6 +85,16 @@ python3 - "$workflow_file" <<'PY'
 from pathlib import Path
 import sys
 workflow = Path(sys.argv[1]).read_text()
+restore = workflow.split('- name: Restore Nikki geodata', 1)[1].split('\n    - name:', 1)[0]
+save = workflow.split('- name: Save Nikki geodata', 1)[1].split('\n    - name:', 1)[0]
+assert workflow.index(restore) < workflow.index('- name: DIY after defconfig') < workflow.index(save) < workflow.index('make download -j$(nproc)')
+assert "steps.defconfig.outputs.nikki_geodata == 'true'" in restore
+assert 'nikki-geodata-v1-\n' in restore
+assert "steps.diy_after_defconfig.outputs.nikki_revision != ''" in save
+assert 'key: nikki-geodata-v1-${{ steps.diy_after_defconfig.outputs.nikki_revision }}' in save
+for block in (restore, save):
+    assert 'path: ${{ env.OPENWRT_PATH }}/.nikki-geodata' in block
+    assert 'continue-on-error: true' in block
 assert workflow.index('- name: DIY after defconfig') < workflow.index('- name: Compute Cache Keys') < workflow.index('- name: Restore Toolchain Cache'), 'Restore must follow final configuration and key computation'
 assert workflow.index('- name: Restore ccache Cache') < workflow.index('- name: Prepare Restored Build Cache') < workflow.index('- name: Print Cache Status'), 'Restored caches must be prepared and reported before the build summary'
 for cache in ('Toolchain', 'ccache'):

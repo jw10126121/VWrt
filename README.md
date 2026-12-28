@@ -205,7 +205,12 @@ WiFi 默认值可通过 `CORE-ALL` 的 `WRT_WIFI_SSID` / `WRT_WIFI_PASSWORD` 覆
 
 **Nikki 数据库**　VWrt 单独提供 [`nikki-geodata`](Scripts/packages/nikki-geodata/Makefile) 数据包。它依赖 `nikki`，后端可独立使用。数据包的版本号按 UTC 构建日期生成。
 
-每次 VWrt 构建选中数据包后，`Scripts/lib/preload_nikki.sh` 查询 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/tree/release) 的 `release` 分支最新提交，并将该提交及三份 SHA-256 写入构建树的 `package/nikki-geodata/geodata.mk`。OpenWrt 的 `make download` 按该提交下载和校验数据库，文件内容未变时可复用 `DL_DIR` 中的缓存。获取版本、下载或校验失败会中止构建。单独重跑 `make download` 会沿用本次构建锁定的提交。
+每次 VWrt 构建选中数据包后，`Scripts/lib/preload_nikki.sh` 查询 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/tree/release) 的 `release` 分支最新提交，获取该提交下三份文件的 SHA-256，写入构建树的 `package/nikki-geodata/geodata.mk`。脚本提前执行 OpenWrt 原生的 `make package/nikki-geodata/download`，后续全局 `make download` 复用已校验的 `DL_DIR` 文件。
+
+构建机在 OpenWrt 根目录的 `.nikki-geodata/` 保存最近一次校验成功的完整数据和版本清单。GitHub Actions 按数据提交缓存，供不同设备的构建复用。备用缓存不会写入固件。
+
+- 版本查询、下载或校验失败时，重新核对上一份清单和全部三个文件。全部匹配才沿用旧版，构建日志会告警并显示实际使用的提交。
+- 没有完整可用的缓存时，本次构建只取消 `nikki-geodata`，更新导出配置并告警。Nikki 后端和直连配置保留，使用依赖 GeoSite 或 GeoIP 的规则前需要另行安装数据包或下载数据库。其他包的下载和编译错误仍按原流程处理。
 
 | FW4 默认配置 | `CONFIG_PACKAGE_nikki` | `CONFIG_PACKAGE_nikki-geodata` | 安装方式 |
 |---|---|---|---|

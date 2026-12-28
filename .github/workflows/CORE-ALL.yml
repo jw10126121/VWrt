@@ -517,6 +517,9 @@ jobs:
         fi
         make defconfig > /dev/null 2>&1
         ./scripts/diffconfig.sh > seed.config
+        if grep -Eq '^CONFIG_PACKAGE_nikki-geodata=[ym]$' .config; then
+          echo 'nikki_geodata=true' >> "$GITHUB_OUTPUT"
+        fi
         # 从配置文件中获取架构, 一般是defconfig后获取
         DEVICE_ARCH=$(grep -oP '^CONFIG_TARGET_ARCH_PACKAGES="\K[^"]*' $OPENWRT_PATH/.config)
         echo "DEVICE_ARCH=$DEVICE_ARCH" >> $GITHUB_ENV
@@ -540,11 +543,32 @@ jobs:
         GO_BOOTSTRAP_ROOT: ${{ steps.setup_go.outputs.GOROOT }}
       run: bash "$GITHUB_WORKSPACE/$WRT_DIR_SCRIPTS/ci_go_bootstrap.sh"
 
+    # 三份数据库与目标架构无关。先恢复最近一套，再由脚本查询最新提交并逐项校验。
+    - name: Restore Nikki geodata
+      id: restore_nikki
+      if: steps.defconfig.outputs.nikki_geodata == 'true'
+      continue-on-error: true
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.OPENWRT_PATH }}/.nikki-geodata
+        key: nikki-geodata-v1-latest
+        restore-keys: |
+          nikki-geodata-v1-
+
     - name: DIY after defconfig (确认config后执行脚本)
+      id: diy_after_defconfig
       working-directory: ${{ env.OPENWRT_PATH }}
       run: |
         file_diy="$GITHUB_WORKSPACE/$WRT_DIR_SCRIPTS/diy_after_defconfig.sh"
         [ -f "${file_diy}" ] && chmod +x "${file_diy}" && bash "${file_diy}"
+
+    - name: Save Nikki geodata
+      if: steps.diy_after_defconfig.outputs.nikki_revision != '' && steps.restore_nikki.outputs.cache-matched-key != format('nikki-geodata-v1-{0}', steps.diy_after_defconfig.outputs.nikki_revision)
+      continue-on-error: true
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.OPENWRT_PATH }}/.nikki-geodata
+        key: nikki-geodata-v1-${{ steps.diy_after_defconfig.outputs.nikki_revision }}
 
     - name: Read Variables (读取变量)
       working-directory: ${{ env.OPENWRT_PATH }}
