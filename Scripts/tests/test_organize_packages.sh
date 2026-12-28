@@ -137,6 +137,8 @@ touch "$TMPDIR/vsftpd-alt_1_aarch64.ipk"
 touch "$TMPDIR/luci-app-nikki_1_all.ipk"
 touch "$TMPDIR/luci-i18n-nikki-zh-cn_1_all.ipk"
 touch "$TMPDIR/nikki_1_aarch64.ipk"
+touch "$TMPDIR/nikki-geodata_20261228-r1_all.ipk"
+touch "$TMPDIR/nikki-geodata-20261228-r1.apk"
 touch "$TMPDIR/mihomo_1_aarch64.ipk"
 touch "$TMPDIR/yq_1_aarch64.ipk"
 touch "$TMPDIR/firewall4_1_aarch64.ipk"
@@ -174,6 +176,8 @@ CONFIG_PACKAGE_luci-app-turboacc=y
 CONFIG_PACKAGE_luci-app-basic=m
 CONFIG_PACKAGE_luci-app-rclone_INCLUDE_rclone-webui=y
 CONFIG_PACKAGE_luci-app-nikki=m
+CONFIG_PACKAGE_nikki=m
+CONFIG_PACKAGE_nikki-geodata=m
 CONFIG_PACKAGE_luci-i18n-nikki-zh-cn=m
 CONFIG_PACKAGE_firewall4=y
 CONFIG_PACKAGE_kmod-nft-socket=y
@@ -370,6 +374,8 @@ nikki_required_files="
 luci-app-nikki_1_all.ipk
 luci-i18n-nikki-zh-cn_1_all.ipk
 nikki_1_aarch64.ipk
+nikki-geodata_20261228-r1_all.ipk
+nikki-geodata-20261228-r1.apk
 mihomo_1_aarch64.ipk
 yq_1_aarch64.ipk
 ca-bundle_1_all.ipk
@@ -398,6 +404,22 @@ for filename in $nikki_skipped_files; do
 	if [ -e "$NIKKI_DIR/$filename" ] || [ -e "$NIKKI_DIR/installed/$filename" ] || [ -e "$TMPDIR/$filename" ]; then
 		echo "Built-in dependency should be skipped entirely: $filename" >&2
 		exit 1
+	fi
+done
+
+# 后端内置时单独发布数据包，两者都内置时跳过数据包。
+for mode in m y; do
+	case_dir="$TMPDIR/nikki-$mode"
+	mkdir -p "$case_dir"
+	touch "$case_dir/luci-app-nikki-1-r1.apk" "$case_dir/nikki-2026.12.12-r1.apk" "$case_dir/nikki-geodata-20261228-r1.apk"
+	printf 'CONFIG_PACKAGE_luci-app-nikki=y\nCONFIG_PACKAGE_nikki=y\nCONFIG_PACKAGE_nikki-geodata=%s\n' "$mode" > "$case_dir/.config"
+	bash "$TARGET_SCRIPT" "$case_dir" "$case_dir/.config" >/dev/null
+	[ ! -e "$case_dir/luci-app-nikki/nikki-2026.12.12-r1.apk" ]
+	[ ! -e "$case_dir/nikki-geodata-20261228-r1.apk" ]
+	if [ "$mode" = m ]; then
+		[ -f "$case_dir/luci-app-nikki/nikki-geodata-20261228-r1.apk" ]
+	else
+		[ ! -e "$case_dir/luci-app-nikki/nikki-geodata-20261228-r1.apk" ]
 	fi
 done
 

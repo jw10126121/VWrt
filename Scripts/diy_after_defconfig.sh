@@ -263,7 +263,7 @@ cd "${openwrt_workdir}"
 # preload_openclash_meta_core
 preload_homeproxy_resources
 
-# 数据随后端安装，兼容内置固件和单独分发的 IPK/APK。
+# 直连配置随后端安装，数据库由独立的 nikki-geodata 包提供。
 if grep -Eq '^CONFIG_PACKAGE_nikki=[ym]$' ./.config; then
     bash "${current_script_dir}/lib/preload_nikki.sh" || exit 1
 fi

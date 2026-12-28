@@ -719,6 +719,13 @@ replace_mwan3_for_fw4() (
     echo "【Lin】已替换 mwan3 和 luci-app-mwan3 为 nftables 版 $release_tag"
 )
 
+# 在 defconfig 扫描之前注册数据包。用 UTC 构建日期给当日快照编号。
+install_nikki_geodata_recipe() {
+    mkdir -p ./nikki-geodata || return
+    sed "s/@BUILD_DATE@/$(date -u +%Y%m%d)/" \
+        "${current_script_dir}/packages/nikki-geodata/Makefile" > ./nikki-geodata/Makefile
+}
+
 # iwrt 配置族源码风格：vikingyfy/libwrt 共用。
 apply_iwrt_package_overrides() {
     echo "【Lin】启用 iwrt 配置族专属包覆盖"
@@ -729,6 +736,7 @@ apply_iwrt_package_overrides() {
 
     UPDATE_PACKAGE "momo" "nikkinikki-org/OpenWrt-momo" "main"
     UPDATE_PACKAGE "nikki" "nikkinikki-org/OpenWrt-nikki" "main"
+    install_nikki_geodata_recipe || return
     # UPDATE_PACKAGE "openclash" "vernesong/OpenClash" "dev" "pkg"
     UPDATE_PACKAGE "passwall" "Openwrt-Passwall/openwrt-passwall" "main" "pkg"
     UPDATE_PACKAGE "passwall2" "Openwrt-Passwall/openwrt-passwall2" "main" "pkg"

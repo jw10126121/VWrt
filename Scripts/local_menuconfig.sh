@@ -292,9 +292,6 @@ bash "$SCRIPT_ROOT/$WRT_DIY_SETTING" \
 echo "【Lin】首次 defconfig"
 make defconfig
 
-echo "【Lin】执行 defconfig 后修正"
-bash "$SCRIPT_ROOT/diy_after_defconfig.sh"
-
 if [ "$LOCAL_SKIP_MENUCONFIG" != 'true' ]; then
 	echo "【Lin】进入 menuconfig"
 	make menuconfig
@@ -304,5 +301,7 @@ fi
 
 echo "【Lin】刷新 defconfig 并导出 seed.config"
 make defconfig
+echo "【Lin】按最终选包执行 defconfig 后修正"
+bash "$SCRIPT_ROOT/diy_after_defconfig.sh"
 bash ./scripts/diffconfig.sh > seed.config
 echo "【Lin】已生成：$OPENWRT_PATH/seed.config"

@@ -5,11 +5,10 @@
  /etc/nikki/mixin.yaml
 +/etc/nikki/profiles/vwrt-direct.yaml
  endef
-@@ -35,3 +36,5 @@ define Package/nikki/install
+@@ -35,3 +36,4 @@ define Package/nikki/install
  	$(INSTALL_DIR) $(1)/etc/nikki/run/providers/proxy
 
 +	$(INSTALL_DATA) $(CURDIR)/files/vwrt-direct.yaml $(1)/etc/nikki/profiles/vwrt-direct.yaml
-+	$(CP) $(CURDIR)/files/vwrt-run/* $(1)/etc/nikki/run/
  	$(INSTALL_DATA) $(CURDIR)/files/mixin.yaml $(1)/etc/nikki/mixin.yaml
 --- a/nikki/files/nikki.conf
 +++ b/nikki/files/nikki.conf

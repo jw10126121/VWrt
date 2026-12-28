@@ -94,8 +94,11 @@ UPDATE_PACKAGE_LIST() {
 	    		;;
 	    esac
 
+	    # nikki-*.apk 也会匹配 nikki-geodata，按各自的内置状态分别整理。
+	    local pattern="${find_name}[-_]*"
+	    [ "$find_name" != nikki ] || pattern='nikki[-_][0-9]*'
 	    for ext in ipk apk; do
-	    	find "$ACTION_DIR" -name "${find_name}[-_]*.${ext}" 2>/dev/null -exec cp -r {} "$PACKAGE_DIRNAME" \;
+	    	find "$ACTION_DIR" -name "${pattern}.${ext}" 2>/dev/null -exec cp -r {} "$PACKAGE_DIRNAME" \;
 	    done
 	done
 
@@ -235,7 +238,7 @@ watchcat|luci-app-watchcat_ luci-i18n-watchcat-zh-cn_ luci-base_ watchcat_
 webadmin|luci-app-webadmin_ luci-i18n-webadmin-zh-cn_ uhttpd_
 wol|luci-app-wol_ luci-i18n-wol-zh-cn_ luci-base_ etherwake_
 zerotier|luci-app-zerotier_ luci-i18n-zerotier-zh-cn_ zerotier_ libpthread_ libstdcpp6_ kmod-tun_ ip_ libminiupnpc_ libnatpmp_ libatomic_
-nikki|luci-app-nikki_ luci-i18n-nikki-zh-cn_ nikki_ mihomo_ ca-bundle_ curl_ yq_ firewall4_ ip-full_ kmod-inet-diag_ kmod-nft-socket_ kmod-nft-tproxy_ kmod-tun_ kmod-dummy_
+nikki|luci-app-nikki_ luci-i18n-nikki-zh-cn_ nikki_ nikki-geodata_ mihomo_ ca-bundle_ curl_ yq_ firewall4_ ip-full_ kmod-inet-diag_ kmod-nft-socket_ kmod-nft-tproxy_ kmod-tun_ kmod-dummy_
 subconverter|luci-app-subconverter_ luci-i18n-subconverter-zh-cn_ subconverter_
 fluent|luci-theme-fluent_ luci-i18n-fluent-zh-cn_
 miaomiaowu|luci-app-miaomiaowu_ miaomiaowu_

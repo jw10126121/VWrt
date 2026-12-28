@@ -30,6 +30,10 @@ grep -Fq 'perl ./scripts/feeds install -a' "$TARGET_SCRIPT"
 grep -Fq 'bash "$SCRIPT_ROOT/$WRT_DIY_FEEDS"' "$TARGET_SCRIPT"
 grep -Fq 'bash "$SCRIPT_ROOT/export_config.sh" "${EXPORT_ARGS[@]}"' "$TARGET_SCRIPT"
 grep -Fq 'make menuconfig' "$TARGET_SCRIPT"
+awk '/^[[:space:]]*make menuconfig$/ { menu=NR }
+     /^make defconfig$/ { config=NR }
+     /^bash .*diy_after_defconfig.sh/ { preload=NR }
+     END { exit !(menu > 0 && menu < config && config < preload) }' "$TARGET_SCRIPT"
 grep -Fq 'bash ./scripts/diffconfig.sh > seed.config' "$TARGET_SCRIPT"
 grep -Fq 'WRT_CONFIG_LABEL="${WRT_DEVICE}-${WRT_FIREWALL}"' "$TARGET_SCRIPT"
 grep -Fq '. "$SOURCE_TYPE_LIB"' "$TARGET_SCRIPT"

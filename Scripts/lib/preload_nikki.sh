@@ -1,5 +1,5 @@
 #!/bin/bash
-# 在 OpenWrt 根目录执行。先校验同一版的全部数据，再修改 Nikki 包。
+# 在 OpenWrt 根目录执行。直连配置和地理数据库分别打包。
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "$0")" && pwd)
@@ -11,11 +11,15 @@ if [ ! -f "$repo/nikki/Makefile" ] || [ ! -f "$files/nikki.conf" ]; then
     exit 1
 fi
 
-apply_patch=true
-if git -C "$repo" apply --reverse --check "$patch_file" 2>/dev/null; then
-    apply_patch=false
-else
-    git -C "$repo" apply --check "$patch_file"
+if ! git -C "$repo" apply --reverse --check "$patch_file" 2>/dev/null; then
+    git -C "$repo" apply "$patch_file"
+fi
+
+grep -Eq '^CONFIG_PACKAGE_nikki-geodata=[ym]$' ./.config || exit 0
+data_pkg=./package/nikki-geodata
+if [ ! -f "$data_pkg/Makefile" ]; then
+    echo '【Lin】未找到 nikki-geodata 配方，请先执行 Packages.sh' >&2
+    exit 1
 fi
 
 # release 每日更新，固定本次构建的提交，避免文件和校验值跨版本。
@@ -24,7 +28,7 @@ revision=${ref%%[[:space:]]*}
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
 url="https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/$revision"
 echo "【Lin】预置 Nikki 数据库，meta-rules-dat $revision"
-stage=$(mktemp -d "$files/.preload.XXXXXX")
+stage=$(mktemp -d "$data_pkg/.preload.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/run"
 
@@ -45,10 +49,7 @@ download_database geosite.dat GeoSite.dat
 download_database geoip.metadb geoip.metadb
 download_database geoip.dat GeoIP.dat
 
-if [ "$apply_patch" = true ]; then
-    git -C "$repo" apply "$patch_file"
-fi
-target="$files/vwrt-run"
+target="$data_pkg/files"
 if [ -d "$target" ]; then
     mv "$target" "$stage/previous"
 fi

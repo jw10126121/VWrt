@@ -203,9 +203,18 @@ WiFi 默认值可通过 `CORE-ALL` 的 `WRT_WIFI_SSID` / `WRT_WIFI_PASSWORD` 覆
 
 **Nikki 首次启动**　全新安装后，Nikki 默认关闭。可在 LuCI 中直接启用并保存应用。预选的 `vwrt-direct.yaml` 只做直连，不含节点，也不依赖订阅。Zashboard 面板沿用上游在线下载方式。切换到自己的配置后，远程订阅和额外规则集仍需能正常下载。
 
-**Nikki 数据库**　构建脚本从 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 的同一次发布下载 `GeoSite.dat`、`geoip.metadb`（默认模式）和 `GeoIP.dat`（DAT 模式），随 `nikki` 后端安装到 `/etc/nikki/run/`。三份文件未压缩合计约 28.5 MiB。下载或 SHA-256 校验失败会中止构建。使用 `IP-ASN` 规则时仍需另行下载 `ASN.mmdb`。
+**Nikki 数据库**　VWrt 单独提供 [`nikki-geodata`](Scripts/packages/nikki-geodata/Makefile) 数据包。它依赖 `nikki`，后端可独立使用。数据包的版本号按 UTC 构建日期生成。构建时从 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 的同一次发布下载三份数据库，逐个校验 SHA-256。下载或校验失败会中止构建。
 
-默认直连配置未开启地理数据库自动更新。启动时读取预置文件不会复制数据库。在 SquashFS 固件中，`CONFIG_PACKAGE_nikki=y` 会把原版保留在只读层。更新有变化的文件时，新版写入可写层并遮盖原版，后续更新替换可写层的版本。选择 `m` 时数据只进入独立安装包，后装到可写层后更新不会在固件中留下原版。
+| FW4 默认配置 | `CONFIG_PACKAGE_nikki` | `CONFIG_PACKAGE_nikki-geodata` | 安装方式 |
+|---|---|---|---|
+| GL-MT6000、JD-AX6600 | `y` | `y` | 后端和数据库均内置 |
+| CMIOT-AX18、JD-AX1800 Pro | `m` | `m` | 从产物的 `luci-app-nikki/` 目录一起安装后端、依赖和数据包 |
+
+可将后端设为 `y`、数据包设为 `m`，刷机后单独安装数据库。关闭数据包后构建时跳过下载，后端仍保留直连配置。若从旧版合并包升级，请先更新后端，再安装数据包，以免两个包同时占用相同路径。
+
+数据包仅安装 `/etc/nikki/run/` 下的 `GeoSite.dat`、`geoip.metadb`（默认模式）和 `GeoIP.dat`（DAT 模式），未压缩合计约 28.5 MiB。使用 `IP-ASN` 规则时还需另行下载 `ASN.mmdb`。
+
+默认直连配置未开启地理数据库自动更新。启动时读取预置文件不会复制数据库。SquashFS 固件内置数据包时，原版保留在只读层。更新有变化的文件时，新版写入可写层并遮盖原版，后续更新替换可写层的版本。后装的数据包只占用可写层。
 
 ## APK 构建补丁
 
