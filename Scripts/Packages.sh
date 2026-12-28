@@ -591,8 +591,8 @@ apply_common_package_overrides() {
     update_package_list "luci-app-lanspeed lanspeedd" "qimaoww/luci-app-lanspeed" "master"
     update_package_list "luci-app-oaf oaf open-app-filter" "destan19/OpenAppFilter" "master"
 
-    safe_update_package "frp" "https://github.com/jw10126121/openwrt_frp" "main"
-    update_package_list "luci-app-frpc luci-app-frps" "jw10126121/luci-app-frpc_frps" "main"
+    # 同一次检出提供程序和两个 LuCI 包，具体选包由固件配置决定。
+    update_package_list "frp luci-app-frpc luci-app-frps" "jw10126121/luci-app-frpc_frps" "main"
     ensure_luci_app_frp_init_permissions
     
     # UPDATE_PACKAGE "luci-app-wechatpush" "peiban666/luci-app-wechatpush" "master"
