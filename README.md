@@ -203,7 +203,9 @@ WiFi 默认值可通过 `CORE-ALL` 的 `WRT_WIFI_SSID` / `WRT_WIFI_PASSWORD` 覆
 
 **Nikki 首次启动**　全新安装后，Nikki 默认关闭。可在 LuCI 中直接启用并保存应用。预选的 `vwrt-direct.yaml` 只做直连，不含节点，也不依赖订阅。Zashboard 面板沿用上游在线下载方式。切换到自己的配置后，远程订阅和额外规则集仍需能正常下载。
 
-**Nikki 数据库**　VWrt 单独提供 [`nikki-geodata`](Scripts/packages/nikki-geodata/Makefile) 数据包。它依赖 `nikki`，后端可独立使用。数据包的版本号按 UTC 构建日期生成。构建时从 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 的同一次发布下载三份数据库，逐个校验 SHA-256。下载或校验失败会中止构建。
+**Nikki 数据库**　VWrt 单独提供 [`nikki-geodata`](Scripts/packages/nikki-geodata/Makefile) 数据包。它依赖 `nikki`，后端可独立使用。数据包的版本号按 UTC 构建日期生成。
+
+每次 VWrt 构建选中数据包后，`Scripts/lib/preload_nikki.sh` 查询 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat/tree/release) 的 `release` 分支最新提交，并将该提交及三份 SHA-256 写入构建树的 `package/nikki-geodata/geodata.mk`。OpenWrt 的 `make download` 按该提交下载和校验数据库，文件内容未变时可复用 `DL_DIR` 中的缓存。获取版本、下载或校验失败会中止构建。单独重跑 `make download` 会沿用本次构建锁定的提交。
 
 | FW4 默认配置 | `CONFIG_PACKAGE_nikki` | `CONFIG_PACKAGE_nikki-geodata` | 安装方式 |
 |---|---|---|---|
@@ -212,7 +214,7 @@ WiFi 默认值可通过 `CORE-ALL` 的 `WRT_WIFI_SSID` / `WRT_WIFI_PASSWORD` 覆
 
 可将后端设为 `y`、数据包设为 `m`，刷机后单独安装数据库。关闭数据包后构建时跳过下载，后端仍保留直连配置。若从旧版合并包升级，请先更新后端，再安装数据包，以免两个包同时占用相同路径。
 
-数据包仅安装 `/etc/nikki/run/` 下的 `GeoSite.dat`、`geoip.metadb`（默认模式）和 `GeoIP.dat`（DAT 模式），未压缩合计约 28.5 MiB。使用 `IP-ASN` 规则时还需另行下载 `ASN.mmdb`。
+数据包仅安装 `/etc/nikki/run/` 下的 `GeoSite.dat`、`geoip.metadb`（默认模式）和 `GeoIP.dat`（DAT 模式）。以数据提交 `5c441ce8182d` 为例，三份文件合计 28.47 MiB，单独打成 SquashFS 镜像（XZ、256 KiB 分块）约为 5.08 MiB。实际固件增量取决于数据版本、压缩设置和镜像对齐。使用 `IP-ASN` 规则时还需另行下载 `ASN.mmdb`。
 
 默认直连配置未开启地理数据库自动更新。启动时读取预置文件不会复制数据库。SquashFS 固件内置数据包时，原版保留在只读层。更新有变化的文件时，新版写入可写层并遮盖原版，后续更新替换可写层的版本。后装的数据包只占用可写层。
 

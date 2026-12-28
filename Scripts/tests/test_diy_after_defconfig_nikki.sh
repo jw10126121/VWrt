@@ -18,7 +18,8 @@ cat > bin/git <<'EOF'
 #!/bin/bash
 if [ "$1" = ls-remote ]; then
     echo called >> requests
-    printf '%040d\trefs/heads/release\n' 1
+    [ "$4" = refs/heads/release ] || exit 1
+    printf '%040d\trefs/heads/release\n' "${REV:-1}"
 else
     exec "$REAL_GIT" "$@"
 fi
@@ -27,17 +28,17 @@ cat > bin/curl <<'EOF'
 #!/bin/bash
 set -eu
 while [[ "$1" != https://* ]]; do shift; done
-[[ "$1" = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/$(printf '%040d' 1)/"* ]] || exit 1
+[[ "$1" = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/$(printf '%040d' "${REV:-1}")/"* ]] || exit 1
 name=${1##*/}
 echo "$name" >> downloads
-case "$name" in
-    *.sha256sum) printf '%s' "${name%.sha256sum}" | sha256sum ;;
-    *)
-        [ "$2" = -o ]
-        printf '%s' "$name" > "$3"
-        if [ "${CORRUPT:-}" = "$name" ]; then echo bad >> "$3"; fi
-        ;;
-esac
+[[ "$name" = *.sha256sum ]] || exit 1
+if [ "${CORRUPT:-}" = "$name" ]; then
+    echo invalid
+elif [ "${REV:-1}" = 4 ] && [ "$name" = geoip.dat.sha256sum ]; then
+    printf '%s' 'geoip.dat-v4' | sha256sum
+else
+    printf '%s' "${name%.sha256sum}" | sha256sum
+fi
 EOF
 chmod +x bin/*
 cat > "$pkg/Makefile" <<'EOF'
@@ -75,10 +76,13 @@ run_preload y n
 [ ! -e requests ]
 grep -qF "option 'profile' 'file:vwrt-direct.yaml'" "$pkg/files/nikki.conf"
 run_preload m m
-touch "$data_pkg/files/ASN.mmdb"
+grep -Fxq "GEODATA_REV:=$(printf '%040d' 1)" "$data_pkg/geodata.mk"
 run_preload y m
-run_preload y y
+REV=2 run_preload y y
+grep -Fxq "GEODATA_REV:=$(printf '%040d' 2)" "$data_pkg/geodata.mk"
+[ ! -e "$data_pkg/files" ]
 [ "$(wc -l < requests)" -eq 3 ]
+[ "$(wc -l < downloads)" -eq 9 ]
 if grep -qi 'asn' downloads; then
     echo 'Nikki should not download ASN data' >&2
     exit 1
@@ -89,9 +93,20 @@ root="$pkg/root/etc/nikki"
 grep -qF 'MATCH,DIRECT' "$root/profiles/vwrt-direct.yaml"
 [ -z "$(find "$root/run" -type f -print)" ]
 
-# 直接执行独立配方中的 install，确保数据库只归数据包所有。
+# 用本地数据模拟 OpenWrt Download，检查固定 URL、校验值和 dl 缓存。
 touch rules.mk
 cat > package.mk <<'EOF'
+DL_DIR:=$(TOPDIR)/dl
+define Download
+$(eval $(Download/$(1)))
+download: $(DL_DIR)/$(FILE)
+$(DL_DIR)/$(FILE):
+	mkdir -p $(DL_DIR)
+	test "$(URL)" = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/$(GEODATA_REV)"
+	printf '%s' '$(URL_FILE)$(if $(filter geoip.dat,$(URL_FILE)),$(GEOIP_SUFFIX))' > $$@
+	printf '%s  %s\n' '$(HASH)' '$$@' | sha256sum -c -
+	echo '$(URL_FILE)' >> $(TOPDIR)/fetched
+endef
 define BuildPackage
 $(eval PKGARCH:=test-arch)
 $(eval $(Package/$(1)))
@@ -101,7 +116,13 @@ install:
 	$$(call Package/$(1)/install,$$(CURDIR)/root)
 endef
 EOF
-make -s -C "$data_pkg" install TOPDIR="$work" INCLUDE_DIR="$work" INSTALL_DIR='mkdir -p' INSTALL_DATA='install -m0644'
+run_make() {
+    make -s -C "$data_pkg" "$@" TOPDIR="$work" INCLUDE_DIR="$work" INSTALL_DIR='mkdir -p' INSTALL_DATA='install -m0644'
+}
+run_make download
+run_make download
+[ "$(wc -l < fetched)" -eq 3 ]
+run_make install
 root="$data_pkg/root/etc/nikki"
 [ "$(find "$data_pkg/root" -type f | wc -l)" -eq 3 ]
 [ "$(cat "$root/run/GeoSite.dat")" = geosite.dat ]
@@ -110,13 +131,20 @@ root="$data_pkg/root/etc/nikki"
 [ ! -e "$root/run/ASN.mmdb" ]
 [ ! -e "$root/run/ui" ]
 
-echo previous > "$data_pkg/files/GeoSite.dat"
-if CORRUPT=geoip.dat run_preload m m; then
-    echo 'Nikki should reject corrupted geodata' >&2
+cp "$data_pkg/geodata.mk" previous.mk
+if REV=3 CORRUPT=geoip.dat.sha256sum run_preload m m; then
+    echo 'Nikki should reject invalid checksums' >&2
     exit 1
 fi
-grep -qx previous "$data_pkg/files/GeoSite.dat"
-[ -z "$(find "$data_pkg" -name '.preload.*' -print)" ]
+cmp previous.mk "$data_pkg/geodata.mk"
+[ -z "$(find "$data_pkg" -name '.geodata.*' -print)" ]
+
+# 下一次构建只更新 GeoIP.dat 时，其他两份应复用原生缓存。
+REV=4 run_preload y y
+run_make download GEOIP_SUFFIX=-v4
+[ "$(wc -l < fetched)" -eq 4 ]
+run_make install
+[ "$(cat "$root/run/GeoIP.dat")" = geoip.dat-v4 ]
 
 while read -r device mode; do
     SOURCE_TYPE=libwrt bash "$scripts/export_config.sh" --config-dir "$scripts/../Config" \
