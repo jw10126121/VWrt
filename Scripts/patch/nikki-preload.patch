@@ -1,0 +1,32 @@
+--- a/nikki/Makefile
++++ b/nikki/Makefile
+@@ -21,3 +21,4 @@ define Package/nikki/conffiles
+ /etc/config/nikki
+ /etc/nikki/mixin.yaml
++/etc/nikki/profiles/vwrt-direct.yaml
+ endef
+@@ -35,3 +36,5 @@ define Package/nikki/install
+ 	$(INSTALL_DIR) $(1)/etc/nikki/run/providers/proxy
+
++	$(INSTALL_DATA) $(CURDIR)/files/vwrt-direct.yaml $(1)/etc/nikki/profiles/vwrt-direct.yaml
++	$(CP) $(CURDIR)/files/vwrt-run/* $(1)/etc/nikki/run/
+ 	$(INSTALL_DATA) $(CURDIR)/files/mixin.yaml $(1)/etc/nikki/mixin.yaml
+--- a/nikki/files/nikki.conf
++++ b/nikki/files/nikki.conf
+@@ -3,4 +3,5 @@
+ config config 'config'
+ 	option 'init' '1'
+ 	option 'enabled' '0'
++	option 'profile' 'file:vwrt-direct.yaml'
+ 	option 'start_delay' '0'
+--- /dev/null
++++ b/nikki/files/vwrt-direct.yaml
+@@ -0,0 +1,8 @@
++# First start without remote providers or a subscription.
++dns:
++  enable: true
++  nameserver:
++    - 223.5.5.5
++    - 223.6.6.6
++rules:
++  - MATCH,DIRECT

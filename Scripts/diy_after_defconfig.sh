@@ -263,6 +263,11 @@ cd "${openwrt_workdir}"
 # preload_openclash_meta_core
 preload_homeproxy_resources
 
+# 数据随后端安装，兼容内置固件和单独分发的 IPK/APK。
+if grep -Eq '^CONFIG_PACKAGE_nikki=[ym]$' ./.config; then
+    bash "${current_script_dir}/lib/preload_nikki.sh" || exit 1
+fi
+
 source_type_helper="${current_script_dir}/lib/source_type.sh"
 [ -f "${source_type_helper}" ] && . "${source_type_helper}"
 SOURCE_TYPE=$(resolve_source_type "${SOURCE_TYPE:-auto}" "${openwrt_workdir}")

@@ -201,6 +201,12 @@ Overlay 用于在不修改设备主配置的前提下叠加功能差异。
 
 WiFi 默认值可通过 `CORE-ALL` 的 `WRT_WIFI_SSID` / `WRT_WIFI_PASSWORD` 覆盖；`DEFAULT` 工作流未暴露这两个输入。
 
+**Nikki 首次启动**　全新安装后，Nikki 默认关闭。可在 LuCI 中直接启用并保存应用。预选的 `vwrt-direct.yaml` 只做直连，不含节点，也不依赖订阅。Zashboard 面板沿用上游在线下载方式。切换到自己的配置后，远程订阅和额外规则集仍需能正常下载。
+
+**Nikki 数据库**　构建脚本从 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 的同一次发布下载 `GeoSite.dat`、`geoip.metadb`（默认模式）和 `GeoIP.dat`（DAT 模式），随 `nikki` 后端安装到 `/etc/nikki/run/`。三份文件未压缩合计约 28.5 MiB。下载或 SHA-256 校验失败会中止构建。使用 `IP-ASN` 规则时仍需另行下载 `ASN.mmdb`。
+
+默认直连配置未开启地理数据库自动更新。启动时读取预置文件不会复制数据库。在 SquashFS 固件中，`CONFIG_PACKAGE_nikki=y` 会把原版保留在只读层。更新有变化的文件时，新版写入可写层并遮盖原版，后续更新替换可写层的版本。选择 `m` 时数据只进入独立安装包，后装到可写层后更新不会在固件中留下原版。
+
 ## APK 构建补丁
 
 APK 构建会在源码的 `package/system/apk/patches/` 写入 `0101-allow-untrusted-by-default.patch`（见 `Scripts/apk-tools.sh`），让固件默认允许安装未受信任的 APK。该步骤只在解析后的包管理器为 `apk` 时执行，IPK 构建不受影响。
